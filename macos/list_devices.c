@@ -119,22 +119,6 @@ static void NormalizeVendorAndModel(DeviceInfo *device)
     TrimWhitespace(device->model);
 }
 
-static uint8_t IsDeviceTypeSupported(int32_t device_type)
-{
-    switch(device_type)
-    {
-        case AARUREMOTE_DEVICE_TYPE_ATA:
-        case AARUREMOTE_DEVICE_TYPE_ATAPI:
-        case AARUREMOTE_DEVICE_TYPE_SCSI:
-        case AARUREMOTE_DEVICE_TYPE_SECURE_DIGITAL:
-        case AARUREMOTE_DEVICE_TYPE_MMC:
-            return 1;
-        case AARUREMOTE_DEVICE_TYPE_NVME:
-        default:
-            return 0;
-    }
-}
-
 static int ShouldSkipService(io_service_t service, const char *bus)
 {
     if(bus && bus[0] != 0 && strncmp(bus, kIOPropertyPhysicalInterconnectTypeVirtual, 7) == 0) return 1;
@@ -190,7 +174,9 @@ DeviceInfoList *ListDevices()
         }
 
         device_type    = DetermineDeviceType(service, info.path);
-        info.supported = IsDeviceTypeSupported(device_type);
+        // Only devices that give a SCSI task interface can take commands: on Mac OS X that is CD and DVD writers, through
+        // their MMC authoring interface, and devices no driver has claimed
+        info.supported = HasScsiTaskInterface(service);
 
         SetFallbackBus(&info, device_type);
 

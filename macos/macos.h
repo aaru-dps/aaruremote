@@ -86,6 +86,7 @@ typedef struct
 #define AARUREMOTE_IOKIT_PORT kIOMasterPortDefault
 #endif
 
+int          HasScsiTaskInterface(io_service_t service);
 void         ExtractBsdName(const char *device_path, char *bsd_name, size_t bsd_name_len);
 io_service_t FindDeviceServiceByPath(const char *device_path);
 int     CopyRegistryStringProperty(io_registry_entry_t service, const char *dictionary_key, const char *property_key,

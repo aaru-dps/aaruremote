@@ -115,7 +115,11 @@ static int32_t AaruMapTaskStatusToErrno(SCSITaskStatus task_status)
     }
 }
 
-static IOReturn CreateTaskDeviceInterface(io_service_t service, SCSITaskDeviceInterface ***task_device_interface)
+/* Gets the SCSI task interface of the device a service belongs to, walking up the registry from it. Optical drives
+ * claimed by Apple's drivers give it only through their MMC authoring interface, which must be released after it;
+ * other devices give it directly, only when no driver has claimed them. */
+static IOReturn CreateTaskDeviceInterface(io_service_t service, SCSITaskDeviceInterface ***task_device_interface,
+                                          MMCDeviceInterface ***mmc_interface)
 {
     io_registry_entry_t   current;
     io_registry_entry_t   parent;
@@ -124,15 +128,42 @@ static IOReturn CreateTaskDeviceInterface(io_service_t service, SCSITaskDeviceIn
     HRESULT               hresult;
     IOReturn              io_return;
 
-    if(!task_device_interface) return kIOReturnBadArgument;
+    if(!task_device_interface || !mmc_interface) return kIOReturnBadArgument;
 
     *task_device_interface = NULL;
+    *mmc_interface         = NULL;
     if(service == IO_OBJECT_NULL) return kIOReturnNoDevice;
 
     current = service;
 
     while(current != IO_OBJECT_NULL)
     {
+        plugin_interface = NULL;
+        score            = 0;
+        io_return = IOCreatePlugInInterfaceForService(current, kIOMMCDeviceUserClientTypeID, kIOCFPlugInInterfaceID,
+                                                      &plugin_interface, &score);
+        if(io_return == kIOReturnSuccess && plugin_interface != NULL)
+        {
+            hresult = (*plugin_interface)
+                          ->QueryInterface(plugin_interface, CFUUIDGetUUIDBytes(kIOMMCDeviceInterfaceID),
+                                           (LPVOID *)mmc_interface);
+            (*plugin_interface)->Release(plugin_interface);
+
+            if(hresult == S_OK && *mmc_interface != NULL)
+            {
+                *task_device_interface = (**mmc_interface)->GetSCSITaskDeviceInterface(*mmc_interface);
+
+                if(*task_device_interface != NULL)
+                {
+                    if(current != service) IOObjectRelease(current);
+                    return kIOReturnSuccess;
+                }
+
+                (**mmc_interface)->Release(*mmc_interface);
+                *mmc_interface = NULL;
+            }
+        }
+
         plugin_interface = NULL;
         score            = 0;
         io_return        = IOCreatePlugInInterfaceForService(current, kIOSCSITaskDeviceUserClientTypeID,
@@ -163,6 +194,20 @@ static IOReturn CreateTaskDeviceInterface(io_service_t service, SCSITaskDeviceIn
     return kIOReturnNotFound;
 }
 
+/* Whether the device a service belongs to gives a SCSI task interface, so it can take commands */
+int HasScsiTaskInterface(io_service_t service)
+{
+    SCSITaskDeviceInterface **task_device_interface;
+    MMCDeviceInterface      **mmc_interface;
+
+    if(CreateTaskDeviceInterface(service, &task_device_interface, &mmc_interface) != kIOReturnSuccess) return 0;
+
+    (*task_device_interface)->Release(task_device_interface);
+    if(mmc_interface) (*mmc_interface)->Release(mmc_interface);
+
+    return 1;
+}
+
 int32_t SendScsiCommand(void *device_ctx, char *cdb, char *buffer, char **sense_buffer, uint32_t timeout,
                         int32_t direction, uint32_t *duration, uint32_t *sense, uint32_t cdb_len, uint32_t *buf_len,
                         uint32_t *sense_len)
@@ -170,6 +215,7 @@ int32_t SendScsiCommand(void *device_ctx, char *cdb, char *buffer, char **sense_
     DeviceContext             *ctx;
     io_service_t               service;
     SCSITaskDeviceInterface  **task_device_interface;
+    MMCDeviceInterface       **mmc_interface;
     SCSITaskInterface        **task_interface;
     SCSI_Sense_Data            sense_data;
     SCSITaskStatus             task_status;
@@ -196,7 +242,7 @@ int32_t SendScsiCommand(void *device_ctx, char *cdb, char *buffer, char **sense_
     if(service == IO_OBJECT_NULL) return ENODEV;
 
     task_device_interface = NULL;
-    io_return             = CreateTaskDeviceInterface(service, &task_device_interface);
+    io_return             = CreateTaskDeviceInterface(service, &task_device_interface, &mmc_interface);
     IOObjectRelease(service);
 
     if(io_return != kIOReturnSuccess || task_device_interface == NULL) return AaruMapIOReturnToErrno(io_return);
@@ -205,6 +251,7 @@ int32_t SendScsiCommand(void *device_ctx, char *cdb, char *buffer, char **sense_
     if(task_interface == NULL)
     {
         (*task_device_interface)->Release(task_device_interface);
+        if(mmc_interface) (*mmc_interface)->Release(mmc_interface);
         return ENOMEM;
     }
 
@@ -213,6 +260,7 @@ int32_t SendScsiCommand(void *device_ctx, char *cdb, char *buffer, char **sense_
     {
         (*task_interface)->Release(task_interface);
         (*task_device_interface)->Release(task_device_interface);
+        if(mmc_interface) (*mmc_interface)->Release(mmc_interface);
         return AaruMapIOReturnToErrno(io_return);
     }
 
@@ -226,6 +274,7 @@ int32_t SendScsiCommand(void *device_ctx, char *cdb, char *buffer, char **sense_
         (*task_interface)->Release(task_interface);
         (*task_device_interface)->ReleaseExclusiveAccess(task_device_interface);
         (*task_device_interface)->Release(task_device_interface);
+        if(mmc_interface) (*mmc_interface)->Release(mmc_interface);
         return AaruMapIOReturnToErrno(io_return);
     }
 
@@ -243,6 +292,7 @@ int32_t SendScsiCommand(void *device_ctx, char *cdb, char *buffer, char **sense_
             (*task_interface)->Release(task_interface);
             (*task_device_interface)->ReleaseExclusiveAccess(task_device_interface);
             (*task_device_interface)->Release(task_device_interface);
+            if(mmc_interface) (*mmc_interface)->Release(mmc_interface);
             return AaruMapIOReturnToErrno(io_return);
         }
     }
@@ -272,6 +322,7 @@ int32_t SendScsiCommand(void *device_ctx, char *cdb, char *buffer, char **sense_
     (*task_interface)->Release(task_interface);
     (*task_device_interface)->ReleaseExclusiveAccess(task_device_interface);
     (*task_device_interface)->Release(task_device_interface);
+    if(mmc_interface) (*mmc_interface)->Release(mmc_interface);
 
     error = AaruMapIOReturnToErrno(io_return);
     if(error == 0) error = AaruMapTaskStatusToErrno(task_status);
