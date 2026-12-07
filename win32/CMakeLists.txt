@@ -9,6 +9,7 @@ include(CheckTypeSize)
 CHECK_INCLUDE_FILES("windows.h;ntddscsi.h" HAVE_NTDDSCSI_H)
 CHECK_INCLUDE_FILES("windows.h;sffdisk.h" HAVE_SFFDISK_H)
 CHECK_INCLUDE_FILES("windows.h;sddef.h" HAVE_SDDEF_H)
+CHECK_INCLUDE_FILES("windows.h;cfgmgr32.h" HAVE_CFGMGR32_H)
 
 # The types are only visible through the headers that declare them
 set(CMAKE_EXTRA_INCLUDE_FILES windows.h)
@@ -44,6 +45,10 @@ endif ()
 
 if (HAVE_SDDEF_H)
     add_definitions(-DHAS_SDDEF_H)
+endif ()
+
+if (HAVE_CFGMGR32_H)
+    add_definitions(-DHAS_CFGMGR32_H)
 endif ()
 
 if (HAVE_APTE)

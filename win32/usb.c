@@ -18,7 +18,14 @@
 #include <windows.h>
 
 #include <setupapi.h>
+#ifdef HAS_CFGMGR32_H
 #include <cfgmgr32.h>
+#else
+/* SDKs before Windows XP's have no cfgmgr32.h; setupapi.dll exports these */
+DECLSPEC_IMPORT DWORD WINAPI CM_Get_Parent(DWORD *pdnDevInst, DWORD dnDevInst, ULONG ulFlags);
+DECLSPEC_IMPORT DWORD WINAPI CM_Get_Device_IDA(DWORD dnDevInst, PCHAR Buffer, ULONG BufferLen, ULONG ulFlags);
+#define CM_Get_Device_ID CM_Get_Device_IDA
+#endif
 #include <guiddef.h>
 #include <stdio.h>
 
@@ -642,7 +649,7 @@ UsbDevice_t* FindDeviceNumber(DWORD devNum, GUID diskGuid)
     PSP_DEVICE_INTERFACE_DETAIL_DATA didd;
     DWORD                            nRequiredSize = 0;
     DWORD                            N_BYTES       = USB_BUFFER_SIZE;
-    DEVINST                          ptrPrevious;
+    DWORD                            ptrPrevious;
     PSTR                             instanceId  = malloc(N_BYTES);
     UsbDevice_t*                     foundDevice = NULL; // TODO: Determine type
 
