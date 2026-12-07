@@ -167,19 +167,19 @@ int32_t SendScsiCommand(void *device_ctx, char *cdb, char *buffer, char **sense_
                         int32_t direction, uint32_t *duration, uint32_t *sense, uint32_t cdb_len, uint32_t *buf_len,
                         uint32_t *sense_len)
 {
-    DeviceContext            *ctx;
-    io_service_t              service;
-    SCSITaskDeviceInterface **task_device_interface;
-    SCSITaskInterface       **task_interface;
-    SCSI_Sense_Data           sense_data;
-    SCSITaskStatus            task_status;
-    SCSITaskSGElement         sg_element;
-    UInt64                    transferred;
-    UInt8                     scsi_direction;
-    IOReturn                  io_return;
-    uint32_t                  start_ms;
-    uint32_t                  end_ms;
-    int32_t                   error;
+    DeviceContext             *ctx;
+    io_service_t               service;
+    SCSITaskDeviceInterface  **task_device_interface;
+    SCSITaskInterface        **task_interface;
+    SCSI_Sense_Data            sense_data;
+    SCSITaskStatus             task_status;
+    AARUREMOTE_SCSI_SG_ELEMENT sg_element;
+    UInt64                     transferred;
+    UInt8                      scsi_direction;
+    IOReturn                   io_return;
+    uint32_t                   start_ms;
+    uint32_t                   end_ms;
+    int32_t                    error;
 
     ctx = device_ctx;
     if(duration) *duration = 0;
@@ -234,7 +234,7 @@ int32_t SendScsiCommand(void *device_ctx, char *cdb, char *buffer, char **sense_
     if(buffer != NULL && buf_len != NULL && *buf_len > 0 && scsi_direction != kSCSIDataTransfer_NoDataTransfer)
     {
         memset(&sg_element, 0, sizeof(sg_element));
-        sg_element.address = (mach_vm_address_t)buffer;
+        sg_element.address = AARUREMOTE_SCSI_SG_ADDRESS(buffer);
         sg_element.length  = *buf_len;
         io_return =
             (*task_interface)->SetScatterGatherEntries(task_interface, &sg_element, 1, *buf_len, scsi_direction);

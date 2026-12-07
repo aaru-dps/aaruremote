@@ -32,6 +32,33 @@ typedef struct
     int32_t cached_type;
 } DeviceContext;
 
+// Storage properties that older SDKs do not define, with the values newer ones give them. Include the IOKit storage
+// headers before this one.
+#ifndef kIOPropertyProductSerialNumberKey
+#define kIOPropertyProductSerialNumberKey "Serial Number"
+#endif
+
+#ifndef kIOPropertyPhysicalInterconnectTypeSecureDigital
+#define kIOPropertyPhysicalInterconnectTypeSecureDigital "Secure Digital"
+#endif
+
+#ifndef kIOPropertyPhysicalInterconnectTypePCIExpress
+#define kIOPropertyPhysicalInterconnectTypePCIExpress "PCI-Express"
+#endif
+
+#ifndef kIOPropertyPhysicalInterconnectTypeAppleFabric
+#define kIOPropertyPhysicalInterconnectTypeAppleFabric "Apple Fabric"
+#endif
+
+// SCSITaskSGElement came with Mac OS X 10.5; before, SCSI task scatter-gather lists are IOVirtualRanges
+#if defined(MAC_OS_X_VERSION_MAX_ALLOWED) && MAC_OS_X_VERSION_MAX_ALLOWED < 1050
+#define AARUREMOTE_SCSI_SG_ELEMENT IOVirtualRange
+#define AARUREMOTE_SCSI_SG_ADDRESS(buffer) ((IOVirtualAddress)(buffer))
+#else
+#define AARUREMOTE_SCSI_SG_ELEMENT SCSITaskSGElement
+#define AARUREMOTE_SCSI_SG_ADDRESS(buffer) ((mach_vm_address_t)(buffer))
+#endif
+
 #ifndef __MAC_12_0
 #define __MAC_12_0 120000
 #endif
