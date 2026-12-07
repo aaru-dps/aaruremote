@@ -63,12 +63,13 @@ ifneq ($(call HAS_HEADER,IOKit/storage/IOStorageProtocolCharacteristics.h),yes)
 AARU_CPPFLAGS += -DAARUREMOTE_NO_IOSTORAGEPROTOCOLCHARACTERISTICS_H
 endif
 
-# The SCSI task user client headers were in IOKit/scsi-commands until Mac OS X 10.3
+# The SCSI task user client headers were in IOKit/scsi-commands until Mac OS X 10.3. Mac OS X 10.0 has no SCSI task
+# user client, so no device could take commands there.
 ifneq ($(call HAS_HEADER,IOKit/scsi/SCSITaskLib.h),yes)
 ifeq ($(call HAS_HEADER,IOKit/scsi-commands/SCSITaskLib.h),yes)
 AARU_CPPFLAGS += -DAARUREMOTE_SCSI_COMMANDS_HEADERS
 else
-AARU_CPPFLAGS += -DAARUREMOTE_NO_SCSITASKLIB
+$(error Mac OS X 10.1 or later is required, as earlier releases have no SCSI task user client)
 endif
 endif
 
