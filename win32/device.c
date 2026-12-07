@@ -45,13 +45,34 @@ static void NormalizeDevicePath(const char* device_path, char* path, size_t path
     path[3] = '\\';
 }
 
+/* The client reads the error as an errno */
+static int Win32ErrorToErrno(DWORD error)
+{
+    switch(error)
+    {
+        case ERROR_FILE_NOT_FOUND:
+        case ERROR_PATH_NOT_FOUND:
+        case ERROR_INVALID_NAME: return ENOENT;
+        case ERROR_ACCESS_DENIED: return EACCES;
+        case ERROR_SHARING_VIOLATION: return EBUSY;
+        case ERROR_NOT_ENOUGH_MEMORY:
+        case ERROR_OUTOFMEMORY: return ENOMEM;
+        case ERROR_INVALID_PARAMETER: return EINVAL;
+        default: return EIO;
+    }
+}
+
 void* DeviceOpen(const char* device_path)
 {
     DeviceContext* ctx;
 
     ctx = malloc(sizeof(DeviceContext));
 
-    if(!ctx) return NULL;
+    if(!ctx)
+    {
+        errno = ENOMEM;
+        return NULL;
+    }
 
     memset(ctx, 0, sizeof(DeviceContext));
 
@@ -67,6 +88,7 @@ void* DeviceOpen(const char* device_path)
 
     if(ctx->handle == INVALID_HANDLE_VALUE)
     {
+        errno = Win32ErrorToErrno(GetLastError());
         free(ctx);
         return NULL;
     }
