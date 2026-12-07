@@ -28,8 +28,12 @@
 #include <IOKit/storage/IOCDMedia.h>
 #include <IOKit/storage/IODVDMedia.h>
 #include <IOKit/storage/IOMedia.h>
+#ifndef AARUREMOTE_NO_IOSTORAGEDEVICECHARACTERISTICS_H
 #include <IOKit/storage/IOStorageDeviceCharacteristics.h>
+#endif
+#ifndef AARUREMOTE_NO_IOSTORAGEPROTOCOLCHARACTERISTICS_H
 #include <IOKit/storage/IOStorageProtocolCharacteristics.h>
+#endif
 
 #include "../aaruremote.h"
 #include "macos.h"

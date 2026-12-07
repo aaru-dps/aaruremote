@@ -18,7 +18,9 @@
 #ifndef AARUREMOTE_MACOS_MACOS_H_
 #define AARUREMOTE_MACOS_MACOS_H_
 
+#ifndef AARUREMOTE_NO_AVAILABILITYMACROS_H
 #include <AvailabilityMacros.h>
+#endif
 #include <IOKit/IOBSD.h>
 #include <IOKit/IOKitLib.h>
 #include <stddef.h>
@@ -34,6 +36,55 @@ typedef struct
 
 // Storage properties that older SDKs do not define, with the values newer ones give them. Include the IOKit storage
 // headers before this one.
+
+#ifndef kIOPropertyDeviceCharacteristicsKey
+#define kIOPropertyDeviceCharacteristicsKey "Device Characteristics"
+#endif
+
+#ifndef kIOPropertyProtocolCharacteristicsKey
+#define kIOPropertyProtocolCharacteristicsKey "Protocol Characteristics"
+#endif
+
+#ifndef kIOPropertyVendorNameKey
+#define kIOPropertyVendorNameKey "Vendor Name"
+#endif
+
+#ifndef kIOPropertyProductNameKey
+#define kIOPropertyProductNameKey "Product Name"
+#endif
+
+#ifndef kIOPropertyPhysicalInterconnectTypeKey
+#define kIOPropertyPhysicalInterconnectTypeKey "Physical Interconnect"
+#endif
+
+#ifndef kIOPropertyPhysicalInterconnectTypeATA
+#define kIOPropertyPhysicalInterconnectTypeATA "ATA"
+#endif
+
+#ifndef kIOPropertyPhysicalInterconnectTypeATAPI
+#define kIOPropertyPhysicalInterconnectTypeATAPI "ATAPI"
+#endif
+
+#ifndef kIOPropertyPhysicalInterconnectTypeUSB
+#define kIOPropertyPhysicalInterconnectTypeUSB "USB"
+#endif
+
+#ifndef kIOPropertyPhysicalInterconnectTypeFireWire
+#define kIOPropertyPhysicalInterconnectTypeFireWire "FireWire"
+#endif
+
+#ifndef kIOPropertyPhysicalInterconnectTypeSCSIParallel
+#define kIOPropertyPhysicalInterconnectTypeSCSIParallel "SCSI Parallel Interface"
+#endif
+
+#ifndef kIOPropertyPhysicalInterconnectTypeFibreChannel
+#define kIOPropertyPhysicalInterconnectTypeFibreChannel "Fibre Channel Interface"
+#endif
+
+#ifndef kIOPropertyPhysicalInterconnectTypeVirtual
+#define kIOPropertyPhysicalInterconnectTypeVirtual "Virtual Interface"
+#endif
+
 #ifndef kIOPropertyProductSerialNumberKey
 #define kIOPropertyProductSerialNumberKey "Serial Number"
 #endif
@@ -68,7 +119,7 @@ typedef struct
 #endif
 
 // SCSITaskSGElement came with Mac OS X 10.5; before, SCSI task scatter-gather lists are IOVirtualRanges
-#if defined(MAC_OS_X_VERSION_MAX_ALLOWED) && MAC_OS_X_VERSION_MAX_ALLOWED < 1050
+#if !defined(MAC_OS_X_VERSION_MAX_ALLOWED) || MAC_OS_X_VERSION_MAX_ALLOWED < 1050
 #define AARUREMOTE_SCSI_SG_ELEMENT IOVirtualRange
 #define AARUREMOTE_SCSI_SG_ADDRESS(buffer) ((IOVirtualAddress)(buffer))
 #else

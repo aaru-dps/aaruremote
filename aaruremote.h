@@ -29,6 +29,11 @@
 
 #include <netinet/in.h>
 #include <sys/socket.h>
+
+// Mac OS X before 10.3 has no socklen_t
+#ifdef AARUREMOTE_NO_SOCKLEN_T
+typedef int socklen_t;
+#endif
 #endif
 
 #define AARUREMOTE_NAME "Aaru Remote Server"

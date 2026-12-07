@@ -22,11 +22,22 @@
 #include <sys/time.h>
 
 #include <IOKit/IOCFPlugIn.h>
+// The SCSI task user client headers were in IOKit/scsi-commands until Mac OS X 10.3
+#ifdef AARUREMOTE_SCSI_COMMANDS_HEADERS
+#include <IOKit/scsi-commands/SCSICmds_REQUEST_SENSE_Defs.h>
+#include <IOKit/scsi-commands/SCSITaskLib.h>
+#else
 #include <IOKit/scsi/SCSICmds_REQUEST_SENSE_Defs.h>
 #include <IOKit/scsi/SCSITaskLib.h>
+#endif
 
 #include "../aaruremote.h"
 #include "macos.h"
+
+// Task statuses the headers of Mac OS X 10.2 lack, with the values later ones give them. They are enumerators, so
+// they cannot be tested for.
+#define AARUREMOTE_SCSI_TASK_TIMEOUT_OCCURRED 0x01
+#define AARUREMOTE_SCSI_TASK_DELIVERY_FAILURE 0x05
 
 static uint32_t AaruGetMilliseconds()
 {
@@ -99,7 +110,7 @@ static int32_t AaruMapTaskStatusToErrno(SCSITaskStatus task_status)
         case kSCSITaskStatus_INTERMEDIATE:
         case kSCSITaskStatus_INTERMEDIATE_CONDITION_MET:
             return 0;
-        case kSCSITaskStatus_TaskTimeoutOccurred:
+        case AARUREMOTE_SCSI_TASK_TIMEOUT_OCCURRED:
             return ETIMEDOUT;
         case kSCSITaskStatus_BUSY:
         case kSCSITaskStatus_TASK_SET_FULL:
@@ -107,7 +118,7 @@ static int32_t AaruMapTaskStatusToErrno(SCSITaskStatus task_status)
         case kSCSITaskStatus_RESERVATION_CONFLICT:
         case kSCSITaskStatus_ACA_ACTIVE:
             return EACCES;
-        case kSCSITaskStatus_DeliveryFailure:
+        case AARUREMOTE_SCSI_TASK_DELIVERY_FAILURE:
         case kSCSITaskStatus_No_Status:
             return EIO;
         default:

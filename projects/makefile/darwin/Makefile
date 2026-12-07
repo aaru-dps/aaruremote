@@ -48,6 +48,36 @@ AARU_CFLAGS   := $(shell echo 'int main(void){return 0;}' | \
 AARU_CPPFLAGS := -DAARUREMOTE_VERSION=\"$(VERSION)\"
 AARU_LIBS     := -framework IOKit -framework CoreFoundation
 
+# What old Mac OS X releases lack, so the sources can do without it. Nothing is defined on current releases.
+HAS_HEADER = $(shell printf '\#include <$(1)>\n' | $(CC) -x c -c - -o /dev/null >/dev/null 2>&1 && echo yes)
+
+ifneq ($(call HAS_HEADER,AvailabilityMacros.h),yes)
+AARU_CPPFLAGS += -DAARUREMOTE_NO_AVAILABILITYMACROS_H
+endif
+
+ifneq ($(call HAS_HEADER,IOKit/storage/IOStorageDeviceCharacteristics.h),yes)
+AARU_CPPFLAGS += -DAARUREMOTE_NO_IOSTORAGEDEVICECHARACTERISTICS_H
+endif
+
+ifneq ($(call HAS_HEADER,IOKit/storage/IOStorageProtocolCharacteristics.h),yes)
+AARU_CPPFLAGS += -DAARUREMOTE_NO_IOSTORAGEPROTOCOLCHARACTERISTICS_H
+endif
+
+# The SCSI task user client headers were in IOKit/scsi-commands until Mac OS X 10.3
+ifneq ($(call HAS_HEADER,IOKit/scsi/SCSITaskLib.h),yes)
+ifeq ($(call HAS_HEADER,IOKit/scsi-commands/SCSITaskLib.h),yes)
+AARU_CPPFLAGS += -DAARUREMOTE_SCSI_COMMANDS_HEADERS
+else
+AARU_CPPFLAGS += -DAARUREMOTE_NO_SCSITASKLIB
+endif
+endif
+
+HAVE_SOCKLEN_T := $(shell printf '\#include <sys/types.h>\n\#include <sys/socket.h>\nsocklen_t x;\n' | \
+                    $(CC) -x c -c - -o /dev/null >/dev/null 2>&1 && echo yes)
+ifneq ($(HAVE_SOCKLEN_T),yes)
+AARU_CPPFLAGS += -DAARUREMOTE_NO_SOCKLEN_T
+endif
+
 # There is no <endian.h>, so tell endian.h the byte order. Apple compilers define __BIG_ENDIAN__ on PowerPC.
 # Stripped, as the preprocessor of Mac OS X 10.2 ends the line with a space
 BIG_ENDIAN := $(strip $(shell echo __BIG_ENDIAN__ | $(CC) -E -x c - 2>/dev/null | tail -n 1))

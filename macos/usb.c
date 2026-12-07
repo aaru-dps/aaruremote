@@ -17,8 +17,12 @@
 
 #include <string.h>
 
+#ifndef AARUREMOTE_NO_IOSTORAGEDEVICECHARACTERISTICS_H
 #include <IOKit/storage/IOStorageDeviceCharacteristics.h>
+#endif
+#ifndef AARUREMOTE_NO_IOSTORAGEPROTOCOLCHARACTERISTICS_H
 #include <IOKit/storage/IOStorageProtocolCharacteristics.h>
+#endif
 
 #include "../aaruremote.h"
 #include "macos.h"

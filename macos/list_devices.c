@@ -17,7 +17,9 @@
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/storage/IOMedia.h>
+#ifndef AARUREMOTE_NO_IOSTORAGEPROTOCOLCHARACTERISTICS_H
 #include <IOKit/storage/IOStorageProtocolCharacteristics.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
