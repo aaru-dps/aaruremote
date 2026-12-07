@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/param.h>
 #include <sys/time.h>
 #include <unistd.h>
 
@@ -426,17 +427,13 @@ io_service_t FindDeviceServiceByPath(const char *device_path)
 void *DeviceOpen(const char *device_path)
 {
     DeviceContext *ctx;
-    char          *real_device_path;
+    char           real_device_path[PATH_MAX];
 
-    real_device_path = realpath(device_path, NULL);
-    if(real_device_path != NULL) device_path = real_device_path;
+    // realpath() only allocates the result itself from Mac OS X 10.6, so give it a buffer
+    if(realpath(device_path, real_device_path) != NULL) device_path = real_device_path;
 
     ctx = malloc(sizeof(DeviceContext));
-    if(!ctx)
-    {
-        free(real_device_path);
-        return NULL;
-    }
+    if(!ctx) return NULL;
 
     memset(ctx, 0, sizeof(DeviceContext));
     ctx->cached_type = AARUREMOTE_DEVICE_TYPE_UNKNOWN;
@@ -446,7 +443,6 @@ void *DeviceOpen(const char *device_path)
 
     if(ctx->fd < 0)
     {
-        free(real_device_path);
         free(ctx);
         return NULL;
     }
@@ -454,7 +450,6 @@ void *DeviceOpen(const char *device_path)
     strncpy(ctx->device_path, device_path, sizeof(ctx->device_path) - 1);
     ExtractBsdName(device_path, ctx->bsd_name, sizeof(ctx->bsd_name));
 
-    free(real_device_path);
     return ctx;
 }
 
