@@ -21,6 +21,29 @@
 #define USB_BUFFER_SIZE 2048
 #define USB_MAX_CONTROLLERS 64
 
+/* Device tree access, shared with the FireWire code. Include after windows.h and setupapi.h. */
+#ifdef HAS_CFGMGR32_H
+#include <cfgmgr32.h>
+#else
+/* SDKs before Windows XP's have no cfgmgr32.h; setupapi.dll exports these */
+DECLSPEC_IMPORT DWORD WINAPI CM_Get_Parent(DWORD *pdnDevInst, DWORD dnDevInst, ULONG ulFlags);
+DECLSPEC_IMPORT DWORD WINAPI CM_Get_Device_IDA(DWORD dnDevInst, PCHAR Buffer, ULONG BufferLen, ULONG ulFlags);
+#define CM_Get_Device_ID CM_Get_Device_IDA
+#endif
+
+#ifndef DIGCF_PRESENT
+#define DIGCF_PRESENT 0x00000002
+#endif
+#ifndef DIGCF_DEVICEINTERFACE
+#define DIGCF_DEVICEINTERFACE 0x00000010
+#endif
+#ifndef DIGCF_ALLCLASSES
+#define DIGCF_ALLCLASSES 0x00000004
+#endif
+
+DWORD GetDeviceNumberWithHandle(HANDLE handle);
+DWORD GetDeviceNumber(char* devicePath);
+
 #ifndef GUID_DEVINTERFACE_USB_HOST_CONTROLLER
 #define GUID_DEVINTERFACE_USB_HOST_CONTROLLER                                                                          \
     {                                                                                                                  \
