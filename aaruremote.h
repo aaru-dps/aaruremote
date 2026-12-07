@@ -37,7 +37,7 @@
 #endif
 
 #ifndef AARUREMOTE_VERSION
-#define AARUREMOTE_VERSION "1.0-unknown"
+#define AARUREMOTE_VERSION "1.1-unknown"
 #endif
 
 #define AARUREMOTE_PORT 6666

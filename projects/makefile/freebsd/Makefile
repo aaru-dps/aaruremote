@@ -24,7 +24,7 @@ HEADERS=	${SRCDIR}/aaruremote.h ${SRCDIR}/endian.h ${SRCDIR}/freebsd/freebsd.h $
 
 # Version, matching the CMake build: <base>-<short git commit>, or <base>-unknown when git or its metadata is
 # unavailable. git -C and command -v are avoided as old versions of git and sh do not support them.
-VERSION_BASE=	1.0
+VERSION_BASE=	1.1
 GIT_COMMIT!=	(cd ${SRCDIR} && git rev-parse --short HEAD) 2>/dev/null || true
 
 .if empty(GIT_COMMIT)
