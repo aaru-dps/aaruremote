@@ -30,6 +30,15 @@ typedef unsigned __int64 uint64_t;
 
 typedef int socklen_t;
 
+#include <errno.h>
+
+/* ENOTSUP first came with Visual C++ 2010, with this value */
+#ifndef ENOTSUP
+#define ENOTSUP 129
+#endif
+
+int Win32ErrorToErrno(DWORD error);
+
 /* sprintf_s first came with Visual C++ 2005 */
 #if defined(_MSC_VER) && _MSC_VER < 1400
 #define sprintf_s _snprintf

@@ -46,10 +46,12 @@ static void NormalizeDevicePath(const char* device_path, char* path, size_t path
 }
 
 /* The client reads the error as an errno */
-static int Win32ErrorToErrno(DWORD error)
+int Win32ErrorToErrno(DWORD error)
 {
     switch(error)
     {
+        case ERROR_INVALID_FUNCTION:
+        case ERROR_NOT_SUPPORTED: return ENOTSUP;
         case ERROR_FILE_NOT_FOUND:
         case ERROR_PATH_NOT_FOUND:
         case ERROR_INVALID_NAME: return ENOENT;

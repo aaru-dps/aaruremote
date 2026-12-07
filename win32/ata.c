@@ -110,7 +110,7 @@ static int32_t SendAtaPassThrough(DeviceContext* ctx,
     interval  = (DOUBLE)(end.QuadPart - start.QuadPart) / frequency.QuadPart;
     *duration = (uint32_t)(interval * 1000.0);
 
-    if(has_error) error = GetLastError();
+    if(has_error) error = Win32ErrorToErrno(GetLastError());
 
     if(*buf_len) memcpy(buffer, apte_and_buffer + sizeof(ATA_PASS_THROUGH_EX), *buf_len);
 
