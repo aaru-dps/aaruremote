@@ -15,281 +15,47 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include <stdlib.h>
-#include <string.h>
+#include <errno.h>
 
 #include "../aaruremote.h"
+#include "macos.h"
 
-static int32_t AtaProtocolToScsiDirection(uint8_t protocol)
-{
-    switch(protocol)
-    {
-        case AARUREMOTE_ATA_PROTOCOL_DEVICE_DIAGNOSTIC:
-        case AARUREMOTE_ATA_PROTOCOL_DEVICE_RESET:
-        case AARUREMOTE_ATA_PROTOCOL_HARD_RESET:
-        case AARUREMOTE_ATA_PROTOCOL_NO_DATA:
-        case AARUREMOTE_ATA_PROTOCOL_SOFT_RESET:
-        case AARUREMOTE_ATA_PROTOCOL_RETURN_RESPONSE:
-            return AARUREMOTE_SCSI_DIRECTION_NONE;
-        case AARUREMOTE_ATA_PROTOCOL_PIO_IN:
-        case AARUREMOTE_ATA_PROTOCOL_UDMA_IN:
-            return AARUREMOTE_SCSI_DIRECTION_IN;
-        case AARUREMOTE_ATA_PROTOCOL_PIO_OUT:
-        case AARUREMOTE_ATA_PROTOCOL_UDMA_OUT:
-            return AARUREMOTE_SCSI_DIRECTION_OUT;
-        default:
-            return AARUREMOTE_SCSI_DIRECTION_UNSPECIFIED;
-    }
-}
-
-// Copies the ATA registers returned by an ATA PASS-THROUGH command into the layout of descriptor format sense data
-// holding an ATA Return descriptor at byte 8. Mac OS X only returns fixed format sense, where SAT-3 places the error,
-// status, device, count and the low 24 bits of the LBA instead.
-static int AtaReturnDescriptor(const char *sense_buf, uint32_t sense_len, unsigned char *desc)
-{
-    const unsigned char *sense = (const unsigned char *)sense_buf;
-
-    memset(desc, 0, 22);
-
-    if(!sense) return 0;
-
-    if(sense_len >= 22 && ((sense[0] & 0x7F) == 0x72 || (sense[0] & 0x7F) == 0x73) && sense[8] == 0x09 &&
-       sense[9] == 0x0C)
-    {
-        memcpy(desc, sense, 22);
-        return 1;
-    }
-
-    // ATA PASS THROUGH INFORMATION AVAILABLE
-    if(sense_len >= 14 && ((sense[0] & 0x7F) == 0x70 || (sense[0] & 0x7F) == 0x71) && sense[12] == 0x00 &&
-       sense[13] == 0x1D)
-    {
-        desc[11] = sense[3];
-        desc[21] = sense[4];
-        desc[20] = sense[5];
-        desc[13] = sense[6];
-        desc[15] = sense[9];
-        desc[17] = sense[10];
-        desc[19] = sense[11];
-        return 1;
-    }
-
-    return 0;
-}
+/* Mac OS X gives user space no way to send ATA commands: ATA disks have no SCSI layer to take an ATA PASS-THROUGH, and
+ * the ATA SMART user client only reads the identify data and SMART. Without commands that read the media, such as READ
+ * DMA, ATA disks cannot be supported, so every ATA command is refused. ATAPI drives take SCSI commands instead. */
 
 int32_t SendAtaChsCommand(void *device_ctx, AtaRegistersChs registers, AtaErrorRegistersChs *error_registers,
                           uint8_t protocol, uint8_t transfer_register, char *buffer, uint32_t timeout,
                           uint8_t transfer_blocks, uint32_t *duration, uint32_t *sense, uint32_t *buf_len)
 {
-    unsigned char cdb[16];
-    char         *sense_buf;
-    uint32_t      sense_len;
-    unsigned char desc[22];
-    int           error;
-
     *duration = 0;
     *sense    = 0;
 
     if(!device_ctx) return -1;
 
-    memset(&cdb, 0, sizeof(cdb));
-
-    cdb[0] = 0x85;
-    cdb[1] = (protocol << 1) & 0x1E;
-    if(transfer_register != AARUREMOTE_ATA_TRANSFER_REGISTER_NONE && protocol != AARUREMOTE_ATA_PROTOCOL_NO_DATA)
-    {
-        switch(protocol)
-        {
-            case AARUREMOTE_ATA_PROTOCOL_PIO_IN:
-            case AARUREMOTE_ATA_PROTOCOL_UDMA_IN:
-                cdb[2] = 0x08;
-                break;
-            default:
-                cdb[2] = 0x00;
-                break;
-        }
-
-        if(transfer_blocks) cdb[2] |= 0x04;
-
-        cdb[2] |= (transfer_register & 0x03);
-    }
-
-    cdb[4]  = registers.feature;
-    cdb[6]  = registers.sector_count;
-    cdb[8]  = registers.sector;
-    cdb[10] = registers.cylinder_low;
-    cdb[12] = registers.cylinder_high;
-    cdb[13] = registers.device_head;
-    cdb[14] = registers.command;
-
-    error = SendScsiCommand(device_ctx, (char *)cdb, buffer, &sense_buf, timeout, AtaProtocolToScsiDirection(protocol),
-                            duration, sense, 16, buf_len, &sense_len);
-
-    if(!AtaReturnDescriptor(sense_buf, sense_len, desc))
-    {
-        free(sense_buf);
-        return error;
-    }
-
-    error_registers->error         = desc[11];
-    error_registers->sector_count  = desc[13];
-    error_registers->sector        = desc[15];
-    error_registers->cylinder_low  = desc[17];
-    error_registers->cylinder_high = desc[19];
-    error_registers->device_head   = desc[20];
-    error_registers->status        = desc[21];
-
-    *sense = error_registers->error != 0 || (error_registers->status & 0xA5) != 0;
-
-    free(sense_buf);
-    return error;
+    return ENOTSUP;
 }
 
 int32_t SendAtaLba28Command(void *device_ctx, AtaRegistersLba28 registers, AtaErrorRegistersLba28 *error_registers,
                             uint8_t protocol, uint8_t transfer_register, char *buffer, uint32_t timeout,
                             uint8_t transfer_blocks, uint32_t *duration, uint32_t *sense, uint32_t *buf_len)
 {
-    unsigned char cdb[16];
-    char         *sense_buf;
-    uint32_t      sense_len;
-    unsigned char desc[22];
-    int           error;
-
     *duration = 0;
     *sense    = 0;
 
     if(!device_ctx) return -1;
 
-    memset(&cdb, 0, sizeof(cdb));
-
-    cdb[0] = 0x85;
-    cdb[1] = (protocol << 1) & 0x1E;
-    if(transfer_register != AARUREMOTE_ATA_TRANSFER_REGISTER_NONE && protocol != AARUREMOTE_ATA_PROTOCOL_NO_DATA)
-    {
-        switch(protocol)
-        {
-            case AARUREMOTE_ATA_PROTOCOL_PIO_IN:
-            case AARUREMOTE_ATA_PROTOCOL_UDMA_IN:
-                cdb[2] = 0x08;
-                break;
-            default:
-                cdb[2] = 0x00;
-                break;
-        }
-
-        if(transfer_blocks) cdb[2] |= 0x04;
-
-        cdb[2] |= (transfer_register & 0x03);
-    }
-
-    cdb[2] |= 0x20;
-
-    cdb[4]  = registers.feature;
-    cdb[6]  = registers.sector_count;
-    cdb[8]  = registers.lba_low;
-    cdb[10] = registers.lba_mid;
-    cdb[12] = registers.lba_high;
-    cdb[13] = registers.device_head;
-    cdb[14] = registers.command;
-
-    error = SendScsiCommand(device_ctx, (char *)cdb, buffer, &sense_buf, timeout, AtaProtocolToScsiDirection(protocol),
-                            duration, sense, 16, buf_len, &sense_len);
-
-    if(!AtaReturnDescriptor(sense_buf, sense_len, desc))
-    {
-        free(sense_buf);
-        return error;
-    }
-
-    error_registers->error        = desc[11];
-    error_registers->sector_count = desc[13];
-    error_registers->lba_low      = desc[15];
-    error_registers->lba_mid      = desc[17];
-    error_registers->lba_high     = desc[19];
-    error_registers->device_head  = desc[20];
-    error_registers->status       = desc[21];
-
-    *sense = error_registers->error != 0 || (error_registers->status & 0xA5) != 0;
-
-    free(sense_buf);
-    return error;
+    return ENOTSUP;
 }
 
 int32_t SendAtaLba48Command(void *device_ctx, AtaRegistersLba48 registers, AtaErrorRegistersLba48 *error_registers,
                             uint8_t protocol, uint8_t transfer_register, char *buffer, uint32_t timeout,
                             uint8_t transfer_blocks, uint32_t *duration, uint32_t *sense, uint32_t *buf_len)
 {
-    unsigned char cdb[16];
-    char         *sense_buf;
-    uint32_t      sense_len;
-    unsigned char desc[22];
-    int           error;
-
     *duration = 0;
     *sense    = 0;
 
     if(!device_ctx) return -1;
 
-    memset(&cdb, 0, sizeof(cdb));
-
-    cdb[0] = 0x85;
-    cdb[1] = (protocol << 1) & 0x1E;
-    cdb[1] |= 0x01;
-    if(transfer_register != AARUREMOTE_ATA_TRANSFER_REGISTER_NONE && protocol != AARUREMOTE_ATA_PROTOCOL_NO_DATA)
-    {
-        switch(protocol)
-        {
-            case AARUREMOTE_ATA_PROTOCOL_PIO_IN:
-            case AARUREMOTE_ATA_PROTOCOL_UDMA_IN:
-                cdb[2] = 0x08;
-                break;
-            default:
-                cdb[2] = 0x00;
-                break;
-        }
-
-        if(transfer_blocks) cdb[2] |= 0x04;
-
-        cdb[2] |= (transfer_register & 0x03);
-    }
-
-    cdb[2] |= 0x20;
-
-    cdb[3]  = (uint8_t)((registers.feature & 0xFF00) >> 8);
-    cdb[4]  = (uint8_t)(registers.feature & 0xFF);
-    cdb[5]  = (uint8_t)((registers.sector_count & 0xFF00) >> 8);
-    cdb[6]  = (uint8_t)(registers.sector_count & 0xFF);
-    cdb[7]  = registers.lba_low_prev;
-    cdb[8]  = registers.lba_low_cur;
-    cdb[9]  = registers.lba_mid_prev;
-    cdb[10] = registers.lba_mid_cur;
-    cdb[11] = registers.lba_high_prev;
-    cdb[12] = registers.lba_high_cur;
-    cdb[13] = registers.device_head;
-    cdb[14] = registers.command;
-
-    error = SendScsiCommand(device_ctx, (char *)cdb, buffer, &sense_buf, timeout, AtaProtocolToScsiDirection(protocol),
-                            duration, sense, 16, buf_len, &sense_len);
-
-    if(!AtaReturnDescriptor(sense_buf, sense_len, desc))
-    {
-        free(sense_buf);
-        return error;
-    }
-
-    error_registers->error         = desc[11];
-    error_registers->sector_count  = (uint16_t)((desc[12] << 8) + desc[13]);
-    error_registers->lba_low_prev  = desc[14];
-    error_registers->lba_low_cur   = desc[15];
-    error_registers->lba_mid_prev  = desc[16];
-    error_registers->lba_mid_cur   = desc[17];
-    error_registers->lba_high_prev = desc[18];
-    error_registers->lba_high_cur  = desc[19];
-    error_registers->device_head   = desc[20];
-    error_registers->status        = desc[21];
-
-    *sense = error_registers->error != 0 || (error_registers->status & 0xA5) != 0;
-
-    free(sense_buf);
-    return error;
+    return ENOTSUP;
 }
