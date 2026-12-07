@@ -25,6 +25,26 @@
 #include "../aaruremote.h"
 #include "ntioctl.h"
 
+/* Copies device_path to path with backslashes for slashes. Clients that take the path from a URI receive
+ * "\\.\PhysicalDrive0" as "//PhysicalDrive0", without the dot, so a "\\name" with no other separator gets its
+ * "\\.\" back. */
+static void NormalizeDevicePath(const char* device_path, char* path, size_t path_len)
+{
+    size_t i;
+
+    for(i = 0; i < path_len - 1 && device_path[i]; i++) path[i] = device_path[i] == '/' ? '\\' : device_path[i];
+
+    path[i] = '\0';
+
+    if(i < 3 || path[0] != '\\' || path[1] != '\\' || path[2] == '.' || path[2] == '?') return;
+
+    if(strchr(path + 2, '\\') || i + 2 >= path_len) return;
+
+    memmove(path + 4, path + 2, i - 1);
+    path[2] = '.';
+    path[3] = '\\';
+}
+
 void* DeviceOpen(const char* device_path)
 {
     DeviceContext* ctx;
@@ -35,7 +55,9 @@ void* DeviceOpen(const char* device_path)
 
     memset(ctx, 0, sizeof(DeviceContext));
 
-    ctx->handle = CreateFile(device_path,
+    NormalizeDevicePath(device_path, ctx->device_path, sizeof(ctx->device_path));
+
+    ctx->handle = CreateFile(ctx->device_path,
                              GENERIC_READ | GENERIC_WRITE,
                              FILE_SHARE_READ | FILE_SHARE_WRITE,
                              NULL,
@@ -48,8 +70,6 @@ void* DeviceOpen(const char* device_path)
         free(ctx);
         return NULL;
     }
-
-    strncpy(ctx->device_path, device_path, 4096);
 
     return ctx;
 }
