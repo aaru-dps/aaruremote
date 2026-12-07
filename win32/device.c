@@ -23,6 +23,7 @@
 
 #include "win32.h"
 #include "../aaruremote.h"
+#include "ntioctl.h"
 
 void* DeviceOpen(const char* device_path)
 {

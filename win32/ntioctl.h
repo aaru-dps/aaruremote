@@ -210,7 +210,8 @@ typedef struct _SDCMD_DESCRIPTOR
 } SDCMD_DESCRIPTOR, *PSDCMD_DESCRIPTOR;
 #endif
 
-#ifndef _WINIOCTL_
+/* SDKs that declare these types also define IOCTL_STORAGE_QUERY_PROPERTY */
+#ifndef IOCTL_STORAGE_QUERY_PROPERTY
 typedef enum _STORAGE_PROPERTY_ID
 {
     StorageDeviceProperty,
