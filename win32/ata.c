@@ -17,6 +17,7 @@
 
 #include <windows.h>
 
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -49,6 +50,169 @@ static USHORT AtaProtocolToFlags(uint8_t protocol)
     }
 }
 
+/* IOCTL_IDE_PASS_THROUGH, which atapi.sys takes since Windows 2000 without it being documented. It carries only the
+ * 28-bit task file, data from the device and one DRQ block of it, by PIO, so READ SECTORS of more than one sector and
+ * DMA commands return no data. */
+#define AARUREMOTE_IOCTL_IDE_PASS_THROUGH 0x0004D028
+
+#define ATA_STATUS_ERR            0x01
+#define ATA_STATUS_DRQ            0x08
+#define ATA_ERROR_ABRT            0x04
+#define ATA_DEVICE_LBA            0x40
+#define ATA_READ_SECTORS          0x20
+#define ATA_READ_SECTORS_NO_RETRY 0x21
+
+#pragma pack(push, 1)
+
+typedef struct
+{
+    UCHAR task_file[8];
+    ULONG data_size;
+    UCHAR data[1];
+} IdePassThrough;
+
+#pragma pack(pop)
+
+/* IOCTL_ATA_PASS_THROUGH came with Windows XP SP2 and Server 2003, so earlier releases use IOCTL_IDE_PASS_THROUGH */
+static int UseIdePassThrough(void)
+{
+    static int     checked = 0;
+    static int     use_ide = 0;
+    OSVERSIONINFOA osvi;
+
+    if(checked) return use_ide;
+
+    checked = 1;
+    memset(&osvi, 0, sizeof(osvi));
+    osvi.dwOSVersionInfoSize = sizeof(osvi);
+
+    if(!GetVersionExA(&osvi) || osvi.dwPlatformId != VER_PLATFORM_WIN32_NT) return use_ide;
+
+    if(osvi.dwMajorVersion < 5 || (osvi.dwMajorVersion == 5 && osvi.dwMinorVersion == 0))
+        use_ide = 1;
+    else if(osvi.dwMajorVersion == 5 && osvi.dwMinorVersion == 1)
+        use_ide = strncmp(osvi.szCSDVersion, "Service Pack ", 13) != 0 || atoi(osvi.szCSDVersion + 13) < 2;
+
+    return use_ide;
+}
+
+/* Reports a command that could not be sent or did not finish as aborted by the device */
+static void AbortTaskFile(UCHAR *task_file)
+{
+    memset(task_file, 0, 8);
+    task_file[TASK_FILE_FEATURES] = ATA_ERROR_ABRT;
+    task_file[TASK_FILE_COMMAND]  = ATA_STATUS_ERR;
+}
+
+/* Sends one command with IOCTL_IDE_PASS_THROUGH. One that left the device still wanting to transfer data failed. */
+static int32_t SendIdeCommand(DeviceContext *ctx, UCHAR *task_file, char *buffer, uint32_t buf_len, DOUBLE *duration)
+{
+    IdePassThrough *ide;
+    DWORD           len;
+    DWORD           returned = 0;
+    int32_t         error    = 0;
+    BOOL            has_error;
+    LARGE_INTEGER   frequency;
+    LARGE_INTEGER   start;
+    LARGE_INTEGER   end;
+
+    len = sizeof(IdePassThrough) - 1 + buf_len;
+    ide = malloc(len);
+
+    if(!ide) return -1;
+
+    memset(ide, 0, len);
+    memcpy(ide->task_file, task_file, 8);
+    ide->data_size = buf_len;
+
+    QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&start);
+    has_error = !DeviceIoControl(ctx->handle, AARUREMOTE_IOCTL_IDE_PASS_THROUGH, ide, len, ide, len, &returned, NULL);
+    QueryPerformanceCounter(&end);
+
+    *duration += (DOUBLE)(end.QuadPart - start.QuadPart) / frequency.QuadPart * 1000.0;
+
+    if(has_error)
+    {
+        error = Win32ErrorToErrno(GetLastError());
+        AbortTaskFile(task_file);
+    }
+    else if(returned < len || (ide->task_file[TASK_FILE_COMMAND] & ATA_STATUS_DRQ))
+    {
+        error = EIO;
+        AbortTaskFile(task_file);
+    }
+    else
+    {
+        memcpy(task_file, ide->task_file, 8);
+
+        if(buf_len) memcpy(buffer, ide->data, buf_len);
+    }
+
+    free(ide);
+
+    return error;
+}
+
+/* Sends the task file with IOCTL_IDE_PASS_THROUGH. Commands it cannot carry, writing or DMA or 48-bit, are refused.
+ * READ SECTORS by LBA of more than one sector is sent one sector at a time, as only one DRQ block comes back. */
+static int32_t SendIdePassThrough(DeviceContext *ctx, UCHAR *current_task_file, USHORT flags, char *buffer,
+                                  uint32_t *duration, uint32_t *buf_len)
+{
+    UCHAR    task_file[8];
+    uint32_t sectors;
+    uint32_t lba;
+    uint32_t i;
+    int32_t  error         = 0;
+    DOUBLE   duration_msec = 0;
+
+    *duration = 0;
+
+    if(!ctx) return -1;
+
+    if(flags & (ATA_FLAGS_DATA_OUT | ATA_FLAGS_USE_DMA | ATA_FLAGS_48BIT_COMMAND))
+    {
+        AbortTaskFile(current_task_file);
+        return ENOTSUP;
+    }
+
+    if(!buffer) *buf_len = 0;
+
+    sectors = current_task_file[TASK_FILE_SECTOR_COUNT] ? current_task_file[TASK_FILE_SECTOR_COUNT] : 256;
+
+    if((current_task_file[TASK_FILE_COMMAND] != ATA_READ_SECTORS &&
+        current_task_file[TASK_FILE_COMMAND] != ATA_READ_SECTORS_NO_RETRY) ||
+       !(current_task_file[TASK_FILE_DEVICE_HEAD] & ATA_DEVICE_LBA) || sectors == 1 || *buf_len != sectors * 512)
+    {
+        error     = SendIdeCommand(ctx, current_task_file, buffer, *buf_len, &duration_msec);
+        *duration = (uint32_t)duration_msec;
+
+        return error;
+    }
+
+    lba = current_task_file[TASK_FILE_LBA_LOW] | (current_task_file[TASK_FILE_LBA_MID] << 8) |
+          (current_task_file[TASK_FILE_LBA_HIGH] << 16) | ((current_task_file[TASK_FILE_DEVICE_HEAD] & 0x0F) << 24);
+
+    for(i = 0; i < sectors; i++, lba++)
+    {
+        memcpy(task_file, current_task_file, 8);
+        task_file[TASK_FILE_SECTOR_COUNT] = 1;
+        task_file[TASK_FILE_LBA_LOW]      = (UCHAR)lba;
+        task_file[TASK_FILE_LBA_MID]      = (UCHAR)(lba >> 8);
+        task_file[TASK_FILE_LBA_HIGH]     = (UCHAR)(lba >> 16);
+        task_file[TASK_FILE_DEVICE_HEAD]  = (UCHAR)((task_file[TASK_FILE_DEVICE_HEAD] & 0xF0) | ((lba >> 24) & 0x0F));
+
+        error = SendIdeCommand(ctx, task_file, buffer + i * 512, 512, &duration_msec);
+
+        if(error || (task_file[TASK_FILE_COMMAND] & ATA_STATUS_ERR)) break;
+    }
+
+    memcpy(current_task_file, task_file, 8);
+    *duration = (uint32_t)duration_msec;
+
+    return error;
+}
+
 /* Sends the task files with IOCTL_ATA_PASS_THROUGH, with the data right after the structure, and returns the task
  * files the device left in them */
 static int32_t SendAtaPassThrough(DeviceContext* ctx,
@@ -74,6 +238,8 @@ static int32_t SendAtaPassThrough(DeviceContext* ctx,
     *duration = 0;
 
     if(!ctx) return -1;
+
+    if(UseIdePassThrough()) return SendIdePassThrough(ctx, current_task_file, flags, buffer, duration, buf_len);
 
     if(!buffer) *buf_len = 0;
 
