@@ -1,5 +1,5 @@
 # Makefile for building the Aaru Remote Server on macOS / Mac OS X without CMake.
-# Works with the GNU make 3.81 shipped with Xcode.
+# Works with the GNU make shipped with every Mac OS X developer tools release.
 #
 # Usage:
 #   make                    Build build/aaruremote
@@ -60,15 +60,20 @@ endif
 ifeq ($(BASELINE_ISA),yes)
 MACHINE := $(shell $(CC) -dumpmachine 2>/dev/null | cut -d- -f1)
 
+# Separate conditionals, as GNU make before 3.81 has no "else ifneq"
 ifneq ($(filter x86_64 amd64,$(MACHINE)),)
 ISA_FLAG := -march=x86-64
-else ifneq ($(filter i386 i486 i586 i686,$(MACHINE)),)
+endif
+ifneq ($(filter i386 i486 i586 i686,$(MACHINE)),)
 ISA_FLAG := -march=i386
-else ifneq ($(filter aarch64 arm64,$(MACHINE)),)
+endif
+ifneq ($(filter aarch64 arm64,$(MACHINE)),)
 ISA_FLAG := -march=armv8-a
-else ifneq ($(filter ppc64 powerpc64,$(MACHINE)),)
+endif
+ifneq ($(filter ppc64 powerpc64,$(MACHINE)),)
 ISA_FLAG := -mcpu=powerpc64
-else ifneq ($(filter ppc powerpc,$(MACHINE)),)
+endif
+ifneq ($(filter ppc powerpc,$(MACHINE)),)
 ISA_FLAG := -mcpu=powerpc
 endif
 
@@ -89,17 +94,18 @@ all: $(TARGET)
 $(TARGET): $(OBJECTS)
 	$(CC) $(AARU_CFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJECTS) $(AARU_LIBS) $(LDLIBS)
 
-$(BUILDDIR)/core/%.o: $(SRCDIR)/%.c $(HEADERS) | $(BUILDDIR)/core
+# Each rule makes its directory, as GNU make before 3.80 has no order-only prerequisites
+$(BUILDDIR)/core/%.o: $(SRCDIR)/%.c $(HEADERS)
+	mkdir -p $(BUILDDIR)/core
 	$(CC) $(AARU_CFLAGS) $(CFLAGS) $(AARU_CPPFLAGS) $(CPPFLAGS) -c -o $@ $<
 
-$(BUILDDIR)/macos/%.o: $(SRCDIR)/macos/%.c $(HEADERS) | $(BUILDDIR)/macos
+$(BUILDDIR)/macos/%.o: $(SRCDIR)/macos/%.c $(HEADERS)
+	mkdir -p $(BUILDDIR)/macos
 	$(CC) $(AARU_CFLAGS) $(CFLAGS) $(AARU_CPPFLAGS) $(CPPFLAGS) -c -o $@ $<
 
-$(BUILDDIR)/unix/%.o: $(SRCDIR)/unix/%.c $(HEADERS) | $(BUILDDIR)/unix
+$(BUILDDIR)/unix/%.o: $(SRCDIR)/unix/%.c $(HEADERS)
+	mkdir -p $(BUILDDIR)/unix
 	$(CC) $(AARU_CFLAGS) $(CFLAGS) $(AARU_CPPFLAGS) $(CPPFLAGS) -c -o $@ $<
-
-$(BUILDDIR)/core $(BUILDDIR)/macos $(BUILDDIR)/unix:
-	mkdir -p $@
 
 install: $(TARGET)
 	mkdir -p $(DESTDIR)$(BINDIR)
