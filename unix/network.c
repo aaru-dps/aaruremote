@@ -17,8 +17,17 @@
 
 #include <sys/types.h>
 
+// Old systems, such as Mac OS X 10.1, need these before arpa/inet.h and net/if.h
+#include <sys/socket.h>
+#include <netinet/in.h>
+
 #include <arpa/inet.h>
+#ifdef AARUREMOTE_NO_IFADDRS_H
+#include <net/if.h>
+#include <sys/ioctl.h>
+#else
 #include <ifaddrs.h>
+#endif
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,6 +38,57 @@
 #include "../aaruremote.h"
 #include "unix.h"
 
+#ifdef AARUREMOTE_NO_IFADDRS_H
+// Without getifaddrs(), as on Mac OS X before 10.2, the interfaces' addresses are asked to a socket. The BSD records
+// are as long as their addresses.
+int PrintNetworkAddresses()
+{
+    struct ifconf  ifc;
+    struct ifreq  *ifr;
+    char          *buf;
+    char          *ptr;
+    size_t         addr_len;
+    int            fd;
+
+    fd = socket(AF_INET, SOCK_DGRAM, 0);
+
+    if(fd < 0) return -1;
+
+    buf = malloc(8192);
+
+    if(!buf)
+    {
+        close(fd);
+        return -1;
+    }
+
+    ifc.ifc_len = 8192;
+    ifc.ifc_buf = buf;
+
+    if(ioctl(fd, SIOCGIFCONF, &ifc) < 0)
+    {
+        free(buf);
+        close(fd);
+        return -1;
+    }
+
+    printf("Available addresses:\n");
+
+    for(ptr = buf; ptr < buf + ifc.ifc_len; ptr += sizeof(ifr->ifr_name) + addr_len)
+    {
+        ifr      = (struct ifreq *)ptr;
+        addr_len = ifr->ifr_addr.sa_len > sizeof(struct sockaddr) ? ifr->ifr_addr.sa_len : sizeof(struct sockaddr);
+
+        if(ifr->ifr_addr.sa_family == AF_INET)
+            printf("%s port %d\n", inet_ntoa(((struct sockaddr_in *)&ifr->ifr_addr)->sin_addr), AARUREMOTE_PORT);
+    }
+
+    free(buf);
+    close(fd);
+
+    return 0;
+}
+#else
 int PrintNetworkAddresses()
 {
     int             ret;
@@ -58,6 +118,7 @@ int PrintNetworkAddresses()
 
     return 0;
 }
+#endif
 
 char *PrintIpv4Address(struct in_addr addr) { return inet_ntoa(addr); }
 

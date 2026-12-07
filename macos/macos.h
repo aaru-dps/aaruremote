@@ -131,7 +131,11 @@ typedef struct
 #define __MAC_12_0 120000
 #endif
 
-#if defined(__MAC_OS_X_VERSION_MAX_ALLOWED) && __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_12_0
+// Before Mac OS X 10.2 the IOKit master port has to be asked for
+#ifdef AARUREMOTE_NO_IOMASTERPORTDEFAULT
+mach_port_t AaruGetIOKitPort(void);
+#define AARUREMOTE_IOKIT_PORT AaruGetIOKitPort()
+#elif defined(__MAC_OS_X_VERSION_MAX_ALLOWED) && __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_12_0
 #define AARUREMOTE_IOKIT_PORT kIOMainPortDefault
 #else
 #define AARUREMOTE_IOKIT_PORT kIOMasterPortDefault

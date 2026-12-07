@@ -72,6 +72,41 @@ AARU_CPPFLAGS += -DAARUREMOTE_NO_SCSITASKLIB
 endif
 endif
 
+ifneq ($(call HAS_HEADER,ifaddrs.h),yes)
+AARU_CPPFLAGS += -DAARUREMOTE_NO_IFADDRS_H
+endif
+
+# Functions old releases declare but whose libraries lack them, which only linking finds out. The linker of Mac OS X
+# 10.1 cannot write to /dev/null, so the probe is linked here and removed.
+HAS_FUNCTION = $(shell printf 'char $(1)();\nint main(void){return $(1)() != 0;}\n' > aaru-probe.c && \
+                 $(CC) aaru-probe.c -o aaru-probe $(2) >/dev/null 2>&1 && echo yes; rm -f aaru-probe aaru-probe.c)
+
+ifneq ($(call HAS_FUNCTION,pread),yes)
+AARU_CPPFLAGS += -DAARUREMOTE_NO_PREAD
+endif
+
+ifneq ($(call HAS_FUNCTION,strtoull),yes)
+AARU_CPPFLAGS += -DAARUREMOTE_NO_STRTOULL
+endif
+
+ifneq ($(call HAS_FUNCTION,IOServiceGetMatchingService,-framework IOKit),yes)
+AARU_CPPFLAGS += -DAARUREMOTE_NO_IOSERVICEGETMATCHINGSERVICE
+endif
+
+# kIOMasterPortDefault came with Mac OS X 10.2
+HAVE_IOMASTERPORTDEFAULT := $(shell printf '\#include <IOKit/IOKitLib.h>\nint main(void){return kIOMasterPortDefault;}\n' | \
+                              $(CC) -x c -c - -o /dev/null >/dev/null 2>&1 && echo yes)
+ifneq ($(HAVE_IOMASTERPORTDEFAULT),yes)
+AARU_CPPFLAGS += -DAARUREMOTE_NO_IOMASTERPORTDEFAULT
+endif
+
+# The preprocessor of Mac OS X before 10.3 cannot parse the packed structures, and falls back to the standard one after
+# printing bogus errors, so use the standard one from the start where it can be chosen. The probes only compile, as the
+# linker of Mac OS X 10.1 cannot write to /dev/null.
+NO_CPP_PRECOMP := $(shell echo 'int main(void){return 0;}' | \
+                    $(CC) -no-cpp-precomp -x c -c - -o /dev/null >/dev/null 2>&1 && echo -no-cpp-precomp)
+AARU_CFLAGS += $(NO_CPP_PRECOMP)
+
 HAVE_SOCKLEN_T := $(shell printf '\#include <sys/types.h>\n\#include <sys/socket.h>\nsocklen_t x;\n' | \
                     $(CC) -x c -c - -o /dev/null >/dev/null 2>&1 && echo yes)
 ifneq ($(HAVE_SOCKLEN_T),yes)

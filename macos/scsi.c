@@ -85,8 +85,10 @@ static int32_t AaruMapIOReturnToErrno(IOReturn io_return)
         case kIOReturnNotOpen:
         case kIOReturnNotPrivileged:
             return EACCES;
+#ifdef ECANCELED
         case kIOReturnAborted:
             return ECANCELED;
+#endif
         case kIOReturnNoSpace:
             return ENOSPC;
         case kIOReturnBadArgument:

@@ -47,6 +47,17 @@ static uint32_t AaruGetMilliseconds()
     return (uint32_t)(tv.tv_sec * 1000U + tv.tv_usec / 1000U);
 }
 
+#ifdef AARUREMOTE_NO_IOMASTERPORTDEFAULT
+mach_port_t AaruGetIOKitPort(void)
+{
+    static mach_port_t port = MACH_PORT_NULL;
+
+    if(port == MACH_PORT_NULL && IOMasterPort(bootstrap_port, &port) != KERN_SUCCESS) port = MACH_PORT_NULL;
+
+    return port;
+}
+#endif
+
 void ExtractBsdName(const char *device_path, char *bsd_name, size_t bsd_name_len)
 {
     const char *name;
@@ -126,7 +137,12 @@ static int AaruCFTypeToUInt64(CFTypeRef value, uint64_t *number)
     {
         if(!CFStringGetCString((CFStringRef)value, buffer, sizeof(buffer), kCFStringEncodingUTF8)) return 0;
 
+#ifdef AARUREMOTE_NO_STRTOULL
+        // Mac OS X before 10.2 has the BSD name of it only
+        *number = strtouq(buffer, NULL, 0);
+#else
         *number = strtoull(buffer, NULL, 0);
+#endif
         return 1;
     }
 
@@ -425,7 +441,23 @@ io_service_t FindDeviceServiceByPath(const char *device_path)
     matching = IOBSDNameMatching(AARUREMOTE_IOKIT_PORT, 0, bsd_name);
     if(!matching) return IO_OBJECT_NULL;
 
+#ifdef AARUREMOTE_NO_IOSERVICEGETMATCHINGSERVICE
+    // Before Mac OS X 10.2 only all the matching services can be asked for; they take the matching dictionary
+    {
+        io_iterator_t iterator;
+        io_service_t  service;
+
+        if(IOServiceGetMatchingServices(AARUREMOTE_IOKIT_PORT, matching, &iterator) != KERN_SUCCESS)
+            return IO_OBJECT_NULL;
+
+        service = IOIteratorNext(iterator);
+        IOObjectRelease(iterator);
+
+        return service;
+    }
+#else
     return IOServiceGetMatchingService(AARUREMOTE_IOKIT_PORT, matching);
+#endif
 }
 
 void *DeviceOpen(const char *device_path)
@@ -523,8 +555,13 @@ int32_t OsRead(void *device_ctx, char *buffer, uint64_t offset, uint32_t length,
     if(!ctx) return -1;
 
     start_ms = AaruGetMilliseconds();
-    ret      = pread(ctx->fd, buffer, (size_t)length, (off_t)offset);
-    end_ms   = AaruGetMilliseconds();
+#ifdef AARUREMOTE_NO_PREAD
+    // Mac OS X before 10.2 has no pread(); the server reads from one thread only
+    ret = lseek(ctx->fd, (off_t)offset, SEEK_SET) < 0 ? -1 : read(ctx->fd, buffer, (size_t)length);
+#else
+    ret = pread(ctx->fd, buffer, (size_t)length, (off_t)offset);
+#endif
+    end_ms = AaruGetMilliseconds();
 
     if(duration && end_ms >= start_ms) *duration = end_ms - start_ms;
 
