@@ -49,7 +49,8 @@ AARU_CPPFLAGS := -DAARUREMOTE_VERSION=\"$(VERSION)\"
 AARU_LIBS     := -framework IOKit -framework CoreFoundation
 
 # There is no <endian.h>, so tell endian.h the byte order. Apple compilers define __BIG_ENDIAN__ on PowerPC.
-BIG_ENDIAN := $(shell echo __BIG_ENDIAN__ | $(CC) -E -x c - 2>/dev/null | tail -n 1)
+# Stripped, as the preprocessor of Mac OS X 10.2 ends the line with a space
+BIG_ENDIAN := $(strip $(shell echo __BIG_ENDIAN__ | $(CC) -E -x c - 2>/dev/null | tail -n 1))
 ifeq ($(BIG_ENDIAN),1)
 AARU_CPPFLAGS += -D__BYTE_ORDER=4321
 else
