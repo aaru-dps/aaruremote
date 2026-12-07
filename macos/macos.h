@@ -38,6 +38,18 @@ typedef struct
 #define kIOPropertyProductSerialNumberKey "Serial Number"
 #endif
 
+#ifndef kIOPropertyBridgeVendorNameKey
+#define kIOPropertyBridgeVendorNameKey "Bridge Vendor Name"
+#endif
+
+#ifndef kIOPropertyPhysicalInterconnectTypeSerialATA
+#define kIOPropertyPhysicalInterconnectTypeSerialATA "SATA"
+#endif
+
+#ifndef kIOPropertyPhysicalInterconnectTypeSerialAttachedSCSI
+#define kIOPropertyPhysicalInterconnectTypeSerialAttachedSCSI "SAS"
+#endif
+
 #ifndef kIOPropertyPhysicalInterconnectTypeSecureDigital
 #define kIOPropertyPhysicalInterconnectTypeSecureDigital "Secure Digital"
 #endif
@@ -48,6 +60,11 @@ typedef struct
 
 #ifndef kIOPropertyPhysicalInterconnectTypeAppleFabric
 #define kIOPropertyPhysicalInterconnectTypeAppleFabric "Apple Fabric"
+#endif
+
+// IO_OBJECT_NULL came with Mac OS X 10.4
+#ifndef IO_OBJECT_NULL
+#define IO_OBJECT_NULL ((io_object_t)0)
 #endif
 
 // SCSITaskSGElement came with Mac OS X 10.5; before, SCSI task scatter-gather lists are IOVirtualRanges

@@ -17,7 +17,6 @@
 
 #include <string.h>
 
-#include <IOKit/storage/IOFireWireStorageCharacteristics.h>
 #include <IOKit/storage/IOStorageDeviceCharacteristics.h>
 #include <IOKit/storage/IOStorageProtocolCharacteristics.h>
 
