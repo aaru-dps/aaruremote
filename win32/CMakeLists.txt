@@ -71,4 +71,4 @@ set(PLATFORM_SOURCES "win32.h" network.c hello.c "win32.c" list_devices.c ata.c 
 
 add_executable(aaruremote ${PLATFORM_SOURCES})
 
-target_link_libraries(aaruremote aaruremotecore ws2_32 iphlpapi version setupapi cfgmgr32)
+target_link_libraries(aaruremote aaruremotecore ws2_32 version setupapi cfgmgr32)
