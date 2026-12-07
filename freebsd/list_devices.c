@@ -155,6 +155,75 @@ static DeviceInfoList *ListAtaDevices(DeviceInfoList **list_start, DeviceInfoLis
 }
 #endif
 
+#ifdef HAS_MMC_IOCTL
+// Fills the model, serial and vendor of a card from its mmcsd(4) description, made from its CID:
+// "<SD|SDHC|MMC|MMCHC> <product name> <revision> SN <serial> MFG <date> by <manufacturer ID> <OEM ID>"
+static void FillMmcsdInfo(DeviceInfo *info, const char *descr)
+{
+    const char *product = strchr(descr, ' ');
+    const char *serial  = strstr(descr, " SN ");
+    const char *by      = strstr(descr, " by ");
+    const char *end;
+    const char *oem;
+
+    if(product && serial && serial > product)
+    {
+        // The revision is the last word before the serial number
+        for(end = serial; end > product + 1 && end[-1] != ' '; end--);
+
+        if(end > product + 1 && end - (product + 1) - 1 < 256)
+            strncpy(info->model, product + 1, (size_t)(end - (product + 1) - 1));
+
+        end = strchr(serial + 4, ' ');
+        strncpy(info->serial, serial + 4, end ? (size_t)(end - serial - 4) : strlen(serial + 4));
+    }
+
+    oem = by ? strchr(by + 4, ' ') : NULL;
+
+    if(oem) strncpy(info->vendor, oem + 1, 255);
+}
+
+// Lists the SD and MMC cards attached to mmcsd(4), whose disks take raw commands
+static DeviceInfoList *ListMmcsdDevices(DeviceInfoList **list_start, DeviceInfoList *list_current)
+{
+    DeviceInfoList *list_next;
+    DIR            *dir;
+    struct dirent  *dirent;
+    char            descr[256];
+
+    dir = opendir("/dev");
+
+    if(!dir) return list_current;
+
+    while((dirent = readdir(dir)) != NULL)
+    {
+        if(!IsMmcsdName(dirent->d_name)) continue;
+
+        list_next = malloc(sizeof(DeviceInfoList));
+
+        if(!list_next) break;
+
+        memset(list_next, 0, sizeof(DeviceInfoList));
+        snprintf(list_next->this.path, 1024, "/dev/%s", dirent->d_name);
+
+        if(GetMmcsdDescription(dirent->d_name, descr, sizeof(descr))) FillMmcsdInfo(&list_next->this, descr);
+
+        strncpy(list_next->this.bus, "MMC/SD", 6);
+        list_next->this.supported = true;
+
+        if(!*list_start) *list_start = list_next;
+
+        if(list_current) list_current->next = list_next;
+
+        list_current = list_next;
+    }
+
+    closedir(dir);
+
+    return list_current;
+}
+#endif
+
 DeviceInfoList *ListDevices()
 {
     DeviceInfoList    *list_start = NULL, *list_current = NULL, *list_next = NULL;
@@ -291,6 +360,10 @@ DeviceInfoList *ListDevices()
 
 #if defined(HAS_ATA_IOCTL) || defined(HAS_ATA_DEVICE_IOCTL)
     list_current = ListAtaDevices(&list_start, list_current);
+#endif
+
+#ifdef HAS_MMC_IOCTL
+    list_current = ListMmcsdDevices(&list_start, list_current);
 #endif
 
     return list_start;

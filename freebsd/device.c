@@ -114,6 +114,36 @@ static int OpenAtaDevice(DeviceContext *ctx)
 }
 #endif
 
+#ifdef HAS_MMC_IOCTL
+// Opens an SD or MMC card attached to mmcsd(4), which takes raw commands on its disk. Its description, from the card's
+// CID, says whether it is SD or MMC; without one, only SD cards answer SEND_SCR.
+static int OpenMmcDevice(DeviceContext *ctx)
+{
+    const char *name = strrchr(ctx->device_path, '/');
+    char        descr[256];
+
+    name = name ? name + 1 : ctx->device_path;
+
+    if(!IsMmcsdName(name)) return 0;
+
+    // GEOM refuses to open disks with mounted file systems for writing, which only writing commands need
+    ctx->fd = open(ctx->device_path, O_RDWR);
+
+    if(ctx->fd < 0) ctx->fd = open(ctx->device_path, O_RDONLY);
+
+    if(ctx->fd < 0) return 0;
+
+    if(GetMmcsdDescription(name, descr, sizeof(descr)) &&
+       (strncmp(descr, "SD", 2) == 0 || strncmp(descr, "MMC", 3) == 0))
+        ctx->mmc_type = descr[0] == 'S' ? AARUREMOTE_DEVICE_TYPE_SECURE_DIGITAL : AARUREMOTE_DEVICE_TYPE_MMC;
+    else
+        ctx->mmc_type =
+            IsSecureDigitalCard(ctx->fd) ? AARUREMOTE_DEVICE_TYPE_SECURE_DIGITAL : AARUREMOTE_DEVICE_TYPE_MMC;
+
+    return 1;
+}
+#endif
+
 // Closes whichever of the CAM and ata(4) handles are open
 static void CloseDevice(DeviceContext *ctx)
 {
@@ -132,7 +162,13 @@ static int OpenDevice(DeviceContext *ctx)
     ctx->ata_fd    = -1;
     ctx->ata_atapi = 0;
     ctx->fd        = -1;
-    ctx->device    = cam_open_device(ctx->device_path, O_RDWR);
+    ctx->mmc_type  = 0;
+
+#ifdef HAS_MMC_IOCTL
+    if(OpenMmcDevice(ctx)) return 1;
+#endif
+
+    ctx->device = cam_open_device(ctx->device_path, O_RDWR);
 
     if(ctx->device) return 1;
 
@@ -185,6 +221,8 @@ int32_t GetDeviceType(void *device_ctx)
 #endif
 
     if(!ctx) return -1;
+
+    if(ctx->mmc_type) return ctx->mmc_type;
 
     if(ctx->ata_fd >= 0) return ctx->ata_atapi ? AARUREMOTE_DEVICE_TYPE_ATAPI : AARUREMOTE_DEVICE_TYPE_ATA;
 
